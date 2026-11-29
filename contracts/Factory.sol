@@ -11,6 +11,7 @@ import "./Crowdfunding.sol";
 contract Factory {
     
     mapping(address => uint256) public balances;
+    mapping(address => string) public usernames;
 
     mapping(address => address[]) public userCrowdfundings;
     address[] public crowdfundingContracts;
@@ -21,12 +22,23 @@ contract Factory {
         template = address(new Crowdfunding());
     }
 
-    function importToken(uint256 amount) external {
+    modifier onlyRegistered {
+        require(bytes(usernames[msg.sender]).length > 0, "You are not registered");
+        _;
+    }
+
+    function register(string memory username) external {
+        require(bytes(username).length > 0, "Username cannot be empty");
+        require(bytes(usernames[msg.sender]).length == 0, "You are already registered");
+        usernames[msg.sender] = username;
+    }
+
+    function importToken(uint256 amount) external onlyRegistered {
         require(amount > 0, "Amount must be greater than zero");
         balances[msg.sender] += amount;
     }
 
-    function createCrowdfunding(string memory description, uint256 meta) external {
+    function createCrowdfunding(string memory description, uint256 meta) external onlyRegistered {
         address clone = Clones.clone(template);
         Crowdfunding(clone).initialize(msg.sender, description, meta);
 
@@ -34,7 +46,7 @@ contract Factory {
         userCrowdfundings[msg.sender].push(clone);
     }
 
-    function donate(uint256 amount, address crowdfunding) external {
+    function donate(uint256 amount, address crowdfunding) external onlyRegistered {
         require(amount > 0, "Amount must be greater than zero");
         require(balances[msg.sender] >= amount, "Insufficient token balance");
         
@@ -42,7 +54,7 @@ contract Factory {
         Crowdfunding(crowdfunding).receiveDonation(msg.sender, amount);
     }
 
-    function refunds(address crowdfunding) external {
+    function refunds(address crowdfunding) external onlyRegistered {
         (address[] memory refundedDonors, uint256[] memory amounts) = Crowdfunding(crowdfunding).prepareRefunds(msg.sender);
 
         for (uint256 i = 0; i < refundedDonors.length; i++) {
@@ -52,8 +64,12 @@ contract Factory {
         }
     }
 
-    function claimFunds(address crowdfunding) external {
+    function claimFunds(address crowdfunding) external onlyRegistered {
         uint256 amount = Crowdfunding(crowdfunding).withdrawToFactory(msg.sender);
         balances[msg.sender] += amount;
+    }
+    
+    function getCrowdfundingCount() external view returns (uint256) {
+        return crowdfundingContracts.length;
     }
 }
