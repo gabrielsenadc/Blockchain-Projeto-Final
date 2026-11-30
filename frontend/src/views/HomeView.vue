@@ -1,17 +1,9 @@
-<script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+<script setup>
+import { onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { ethers } from 'ethers'
-
-// Substitua pelo endereço do Factory implantado na sua rede/testnet
-const FACTORY_ADDRESS = '0xSEU_ENDERECO_DO_FACTORY_AQUI'
-
-const FACTORY_ABI = [
-  'function usernames(address) view returns (string)',
-  'function balances(address) view returns (uint256)',
-  'function getCrowdfundingCount() view returns (uint256)',
-  'function crowdfundingContracts(uint256) view returns (address)',
-  'function register(string memory username)',
-]
+import { useWallet } from '../composables/useWallet'
+import CrowdfundingCard from '../components/CrowdfundingCard.vue'
 
 const CROWDFUNDING_ABI = [
   'function owner() view returns (address)',
@@ -19,54 +11,47 @@ const CROWDFUNDING_ABI = [
   'function meta() view returns (uint256)',
   'function totalRaised() view returns (uint256)',
   'function active() view returns (bool)',
+  'function claimed() view returns (bool)',
 ]
 
-interface CrowdfundingItem {
-  address: string
-  owner: string
-  description: string
-  meta: string
-  totalRaised: string
-  active: boolean
-}
+const router = useRouter()
 
-const account = ref<string>('')
-const username = ref<string>('')
-const usernameInput = ref<string>('')
-const crowdfundings = ref<CrowdfundingItem[]>([])
+const {
+  account,
+  username,
+  balance,
+  loading,
+  statusMsg,
+  isError,
+  getProvider,
+  getFactory,
+  setStatus,
+  getErrMsg,
+  connectWallet,
+  refreshUserInfo,
+} = useWallet()
 
-const loading = ref<boolean>(false)
-const loadingList = ref<boolean>(false)
-const statusMsg = ref<string>('')
-const isError = ref<boolean>(false)
+const usernameInput = ref('')
+const crowdfundings = ref([])
+const loadingList = ref(false)
+const registering = ref(false)
 
-let provider: ethers.providers.Web3Provider | null = null
-let factoryContract: ethers.Contract | null = null
+const importAmount = ref('')
+const importingToken = ref(false)
 
-function setStatus(message: string, error = false) {
-  statusMsg.value = message
-  isError.value = error
-}
-
-function getErrMsg(err: unknown): string {
-  const e = err as {
-    code?: number | string
-    reason?: string
-    error?: { message?: string }
-    message?: string
-  }
-  if (e?.code === 4001 || e?.code === 'ACTION_REJECTED') {
-    return 'Transação cancelada na carteira.'
-  }
-  return e?.reason || e?.error?.message || e?.message || 'Erro inesperado na transação.'
+function goToMyCrowdfundings() {
+  router.push('/my-crowdfundings')
 }
 
 async function loadCrowdfundings() {
-  if (!provider || !factoryContract) return
+  const provider = getProvider()
+  const factory = getFactory()
+  if (!provider || !factory) return
+
   loadingList.value = true
 
   try {
-    const countBN: ethers.BigNumber = await factoryContract.getCrowdfundingCount()
+    const countBN = await factory.getCrowdfundingCount()
     const count = countBN.toNumber()
 
     if (count <= 0) {
@@ -75,20 +60,19 @@ async function loadCrowdfundings() {
     }
 
     const addresses = await Promise.all(
-      Array.from({ length: count }, (_, index) =>
-        factoryContract!.crowdfundingContracts(index) as Promise<string>
-      )
+      Array.from({ length: count }, (_, index) => factory.crowdfundingContracts(index))
     )
 
     const items = await Promise.all(
       addresses.map(async (cloneAddress) => {
-        const clone = new ethers.Contract(cloneAddress, CROWDFUNDING_ABI, provider!)
-        const [owner, description, meta, totalRaised, active] = await Promise.all([
+        const clone = new ethers.Contract(cloneAddress, CROWDFUNDING_ABI, provider)
+        const [owner, description, meta, totalRaised, active, claimed] = await Promise.all([
           clone.owner(),
           clone.description(),
           clone.meta(),
           clone.totalRaised(),
           clone.active(),
+          clone.claimed(),
         ])
 
         return {
@@ -98,11 +82,12 @@ async function loadCrowdfundings() {
           meta: meta.toString(),
           totalRaised: totalRaised.toString(),
           active,
+          claimed,
         }
       })
     )
 
-    crowdfundings.value = items
+    crowdfundings.value = items.filter((item) => Boolean(item.active))
   } catch (err) {
     setStatus(getErrMsg(err), true)
   } finally {
@@ -110,136 +95,97 @@ async function loadCrowdfundings() {
   }
 }
 
-async function checkUserAndLoadData() {
-  if (!account.value || !factoryContract) return
-  loading.value = true
-  setStatus('')
-
-  try {
-    const registeredName: string = await factoryContract.usernames(account.value)
-    username.value = registeredName
-
-    if (registeredName && registeredName.trim().length > 0) {
-      await loadCrowdfundings()
-    } else {
-      crowdfundings.value = []
-    }
-  } catch (err) {
-    setStatus(getErrMsg(err), true)
-  } finally {
-    loading.value = false
-  }
-}
-
-async function connectWallet() {
-  const ethereum = (window as unknown as { ethereum?: unknown }).ethereum
-  if (!ethereum) {
-    setStatus('Carteira (como MetaMask) não encontrada no navegador.', true)
-    return
-  }
-
-  loading.value = true
-  setStatus('')
-
-  try {
-    provider = new ethers.providers.Web3Provider(ethereum as never)
-    const accounts: string[] = await provider.send('eth_requestAccounts', [])
-    if (!accounts.length) {
-      setStatus('Nenhuma conta selecionada na carteira.', true)
-      return
-    }
-
-    const signer = provider.getSigner(accounts[0])
-    account.value = await signer.getAddress()
-    factoryContract = new ethers.Contract(FACTORY_ADDRESS, FACTORY_ABI, signer)
-
-    await checkUserAndLoadData()
-  } catch (err) {
-    setStatus(getErrMsg(err), true)
-  } finally {
-    loading.value = false
-  }
-}
-
 async function handleRegister() {
-  if (!factoryContract) return
+  const factory = getFactory()
+  if (!factory) return
+
   const cleanName = usernameInput.value.trim()
   if (!cleanName) {
     setStatus('Digite um nome de usuário.', true)
     return
   }
 
-  loading.value = true
+  registering.value = true
   setStatus('')
 
   try {
     setStatus('Confirme o cadastro na carteira...')
-    const tx = await factoryContract.register(cleanName)
+    const tx = await factory.register(cleanName)
     setStatus('Registrando usuário na blockchain...')
     await tx.wait()
 
     usernameInput.value = ''
     setStatus('Usuário registrado com sucesso!')
-    await checkUserAndLoadData()
+    await refreshUserInfo()
+    await loadCrowdfundings()
   } catch (err) {
     setStatus(getErrMsg(err), true)
   } finally {
-    loading.value = false
+    registering.value = false
   }
 }
 
-function handleAccountsChanged(accounts: string[]) {
-  if (!accounts.length) {
-    account.value = ''
-    username.value = ''
-    crowdfundings.value = []
-    factoryContract = null
+async function handleImportToken() {
+  const factory = getFactory()
+  if (!factory) return
+
+  const amountNum = Number(importAmount.value)
+  if (!Number.isFinite(amountNum) || amountNum <= 0 || !Number.isInteger(amountNum)) {
+    setStatus('Informe um valor inteiro maior que zero para importar.', true)
     return
   }
-  account.value = accounts[0]
-  if (provider) {
-    const signer = provider.getSigner(accounts[0])
-    factoryContract = new ethers.Contract(FACTORY_ADDRESS, FACTORY_ABI, signer)
-    checkUserAndLoadData()
+
+  importingToken.value = true
+  setStatus('')
+
+  try {
+    setStatus('Confirme a importação de saldo na carteira...')
+    const tx = await factory.importToken(amountNum)
+    setStatus('Atualizando saldo na blockchain...')
+    await tx.wait()
+
+    importAmount.value = ''
+    setStatus('Saldo importado com sucesso!')
+    await refreshUserInfo()
+  } catch (err) {
+    setStatus(getErrMsg(err), true)
+  } finally {
+    importingToken.value = false
   }
 }
 
-onMounted(() => {
-  const ethereum = (window as unknown as {
-    ethereum?: {
-      on?: (event: string, cb: (accs: string[]) => void) => void
-      removeListener?: (event: string, cb: (accs: string[]) => void) => void
+watch(
+  [account, username],
+  async ([acc, name]) => {
+    if (!acc || !name || !name.trim()) {
+      crowdfundings.value = []
+      return
     }
-  }).ethereum
-  ethereum?.on?.('accountsChanged', handleAccountsChanged)
-})
+    await loadCrowdfundings()
+  },
+  { immediate: true }
+)
 
-onBeforeUnmount(() => {
-  const ethereum = (window as unknown as {
-    ethereum?: {
-      removeListener?: (event: string, cb: (accs: string[]) => void) => void
-    }
-  }).ethereum
-  ethereum?.removeListener?.('accountsChanged', handleAccountsChanged)
+onMounted(async () => {
+  if (account.value && username.value) {
+    await loadCrowdfundings()
+  }
 })
 </script>
 
 <template>
   <main class="home-view">
-    <!-- Antes de conectar: mostra apenas o botão de conectar -->
     <template v-if="!account">
       <button type="button" :disabled="loading" @click="connectWallet">
         {{ loading ? 'Conectando...' : 'Conectar Carteira' }}
       </button>
     </template>
 
-    <!-- Após conectar a carteira -->
     <template v-else>
       <p><strong>Carteira:</strong> {{ account }}</p>
 
       <p v-if="loading && !username">Verificando cadastro...</p>
 
-      <!-- Se não tiver nome de usuário na tabela usernames -->
       <form v-else-if="!username" @submit.prevent="handleRegister">
         <label for="username-input">Nome de usuário</label>
         <input
@@ -247,31 +193,54 @@ onBeforeUnmount(() => {
           v-model="usernameInput"
           type="text"
           placeholder="Digite seu nome de usuário"
-          :disabled="loading"
+          :disabled="registering || loading"
         />
-        <button type="submit" :disabled="loading">
-          {{ loading ? 'Registrando...' : 'Registrar' }}
+        <button type="submit" :disabled="registering || loading">
+          {{ registering ? 'Registrando...' : 'Registrar' }}
         </button>
       </form>
 
-      <!-- Usuário já registrado: mostra a lista de crowdfundings -->
       <section v-else>
-        <p><strong>Usuário:</strong> {{ username }}</p>
+        <div class="header-row">
+          <div>
+            <p class="user-line"><strong>Usuário:</strong> {{ username }}</p>
+            <p class="user-line"><strong>Saldo disponível:</strong> {{ balance }}</p>
+          </div>
+          <button type="button" class="btn-link" @click="goToMyCrowdfundings">
+            Meus Crowdfundings
+          </button>
+        </div>
 
-        <h2>Crowdfundings existentes</h2>
+        <form class="import-form" @submit.prevent="handleImportToken">
+          <label for="import-token-input">Importar saldo (importToken)</label>
+          <div class="import-row">
+            <input
+              id="import-token-input"
+              v-model="importAmount"
+              type="number"
+              min="1"
+              step="1"
+              placeholder="Quantidade (ex.: 100)"
+              :disabled="importingToken"
+            />
+            <button type="submit" :disabled="importingToken">
+              {{ importingToken ? 'Importando...' : 'Importar Saldo' }}
+            </button>
+          </div>
+        </form>
 
-        <p v-if="loadingList">Carregando vaquinhas...</p>
-        <p v-else-if="crowdfundings.length === 0">Nenhum crowdfunding criado até o momento.</p>
+        <h2>Crowdfundings ativos</h2>
 
-        <ul v-else class="campaign-list">
-          <li v-for="item in crowdfundings" :key="item.address" class="campaign-card">
-            <p><strong>Descrição:</strong> {{ item.description }}</p>
-            <p><strong>Endereço:</strong> {{ item.address }}</p>
-            <p><strong>Criador:</strong> {{ item.owner }}</p>
-            <p><strong>Arrecadado:</strong> {{ item.totalRaised }} / {{ item.meta }}</p>
-            <p><strong>Status:</strong> {{ item.active ? 'Ativa' : 'Inativa' }}</p>
-          </li>
-        </ul>
+        <p v-if="loadingList">Carregando vaquinhas ativas...</p>
+        <p v-else-if="crowdfundings.length === 0">Nenhum crowdfunding ativo no momento.</p>
+
+        <div v-else class="campaign-grid">
+          <CrowdfundingCard
+            v-for="item in crowdfundings"
+            :key="item.address"
+            :campaign="item"
+          />
+        </div>
       </section>
     </template>
 
@@ -283,23 +252,57 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .home-view {
-  max-width: 720px;
+  max-width: 780px;
   margin: 2rem auto;
   padding: 0 1rem;
   font-family: sans-serif;
 }
 
-.campaign-list {
-  list-style: none;
-  padding: 0;
-  display: grid;
+.header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   gap: 1rem;
+  flex-wrap: wrap;
 }
 
-.campaign-card {
-  border: 1px solid #ccc;
+.user-line {
+  margin: 0.2rem 0;
+}
+
+.btn-link {
+  padding: 0.5rem 0.9rem;
+  cursor: pointer;
+}
+
+.import-form {
+  margin: 1rem 0 1.5rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #d1d5db;
   border-radius: 8px;
-  padding: 1rem;
+  background: #f9fafb;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.import-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.import-row input {
+  flex: 1;
+  padding: 0.5rem;
+}
+
+.import-row button {
+  padding: 0.5rem 0.9rem;
+  cursor: pointer;
+}
+
+.campaign-grid {
+  display: grid;
+  gap: 1rem;
 }
 
 .msg-err {
