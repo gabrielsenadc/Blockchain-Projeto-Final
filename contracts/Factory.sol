@@ -13,7 +13,6 @@ contract Factory {
     mapping(address => uint256) public balances;
     mapping(address => string) public usernames;
 
-    mapping(address => address[]) public userCrowdfundings;
     address[] public crowdfundingContracts;
 
     address public template;
@@ -43,7 +42,6 @@ contract Factory {
         Crowdfunding(clone).initialize(msg.sender, description, meta);
 
         crowdfundingContracts.push(clone);
-        userCrowdfundings[msg.sender].push(clone);
     }
 
     function donate(uint256 amount, address crowdfunding) external onlyRegistered {
