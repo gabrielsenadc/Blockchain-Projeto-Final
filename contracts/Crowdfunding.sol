@@ -22,6 +22,13 @@ contract Crowdfunding is Initializable {
     uint256 public meta;
     string public description;
 
+    event DonationReceived(address indexed donor, uint256 amount, uint256 newTotalRaised);
+    event FundsClaimed(address indexed owner, uint256 amount);
+    event RefundIssued(address indexed donor, uint256 amount);
+    event CrowdfundingDeactivated(address indexed owner);
+    event CrowdfundingActivated(address indexed owner);
+    event Teste();
+
     constructor() {
         _disableInitializers();
     }
@@ -65,6 +72,8 @@ contract Crowdfunding is Initializable {
 
         donations[userAddress] += amount;
         totalRaised += amount;
+
+        emit DonationReceived(userAddress, amount, totalRaised);
     }
 
     function prepareRefunds(address caller) external onlyFactory notClaimed isActive 
@@ -87,8 +96,11 @@ contract Crowdfunding is Initializable {
             if (amount > 0) {
                 donations[donor] = 0;
                 totalRaised -= amount;
+                emit RefundIssued(donor, amount);
             }
         }
+
+        emit Teste();
     }
 
     function withdrawToFactory(address caller) external onlyFactory notClaimed  returns (uint256 amount) {
@@ -98,14 +110,20 @@ contract Crowdfunding is Initializable {
         amount = totalRaised;
         claimed = true;
         active = false;
+
+        emit FundsClaimed(owner, amount);
     }
 
     function deactivate() external onlyOwner isActive{
         active = false;
+
+        emit CrowdfundingDeactivated(owner);
     }
 
-    function activate() external onlyOwner {
+    function activate() external onlyOwner notClaimed {
         active = true;
+
+        emit CrowdfundingActivated(owner);
     }
 
 }

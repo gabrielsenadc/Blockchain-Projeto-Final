@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { ethers } from 'ethers'
 import { useWallet } from '../composables/useWallet'
 import CrowdfundingCard from '../components/CrowdfundingCard.vue'
@@ -11,6 +11,11 @@ const CROWDFUNDING_ABI = [
   'function totalRaised() view returns (uint256)',
   'function active() view returns (bool)',
   'function claimed() view returns (bool)',
+  'event DonationReceived(address indexed donor, uint256 amount, uint256 newTotalRaised)',
+  'event FundsClaimed(address indexed owner, uint256 amount)',
+  'event RefundIssued(address indexed donor, uint256 amount)',
+  'event CrowdfundingActivated(address indexed owner)',
+  'event CrowdfundingDeactivated(address indexed owner)',
 ]
 
 const {
@@ -35,6 +40,8 @@ const showCreateForm = ref(false)
 const newDescription = ref('')
 const newMeta = ref('')
 const creating = ref(false)
+
+let cleanupAllListeners = null
 
 async function loadMyCrowdfundings() {
   const provider = getProvider()
@@ -91,6 +98,79 @@ async function loadMyCrowdfundings() {
   }
 }
 
+function cleanupListeners() {
+  if (cleanupAllListeners) {
+    cleanupAllListeners()
+    cleanupAllListeners = null
+  }
+}
+
+async function subscribeMyCrowdfundingsEvents() {
+  cleanupListeners()
+
+  const provider = getProvider()
+  const factory = getFactory()
+  if (!provider || !factory || !account.value || !username.value) return
+
+  const cleanups = []
+
+  const onCrowdfundingCreated = async (crowdfundingAddr, ownerAddr) => {
+    console.log('[Listener MyCrowdfundingsView] CrowdfundingCreated:', {
+      crowdfundingAddr,
+      ownerAddr,
+    })
+    if (
+      ownerAddr &&
+      account.value &&
+      ownerAddr.toLowerCase() === account.value.toLowerCase()
+    ) {
+      await loadMyCrowdfundings()
+      await subscribeMyCrowdfundingsEvents()
+    }
+  }
+
+  factory.on('CrowdfundingCreated', onCrowdfundingCreated)
+  cleanups.push(() => {
+    factory.off('CrowdfundingCreated', onCrowdfundingCreated)
+  })
+
+  for (const item of myCrowdfundings.value) {
+    const clone = new ethers.Contract(item.address, CROWDFUNDING_ABI, provider)
+
+    const onCampaignUpdated = async (eventName, ...args) => {
+      console.log(`[Listener MyCrowdfundingsView ${item.address}] ${eventName}:`, args)
+      await loadMyCrowdfundings()
+      await subscribeMyCrowdfundingsEvents()
+    }
+
+    const onDonation = (...args) => onCampaignUpdated('DonationReceived', ...args)
+    const onClaim = (...args) => onCampaignUpdated('FundsClaimed', ...args)
+    const onRefund = (...args) => onCampaignUpdated('RefundIssued', ...args)
+    const onActivate = (...args) => onCampaignUpdated('CrowdfundingActivated', ...args)
+    const onDeactivate = (...args) => onCampaignUpdated('CrowdfundingDeactivated', ...args)
+
+    clone.on('DonationReceived', onDonation)
+    clone.on('FundsClaimed', onClaim)
+    clone.on('RefundIssued', onRefund)
+    clone.on('CrowdfundingActivated', onActivate)
+    clone.on('CrowdfundingDeactivated', onDeactivate)
+
+    cleanups.push(() => {
+      clone.off('DonationReceived', onDonation)
+      clone.off('FundsClaimed', onClaim)
+      clone.off('RefundIssued', onRefund)
+      clone.off('CrowdfundingActivated', onActivate)
+      clone.off('CrowdfundingDeactivated', onDeactivate)
+    })
+  }
+
+  cleanupAllListeners = () => {
+    for (const fn of cleanups) {
+      fn()
+    }
+  }
+}
+
 async function handleCreateCrowdfunding() {
   const factory = getFactory()
   if (!factory) return
@@ -114,15 +194,34 @@ async function handleCreateCrowdfunding() {
     setStatus('Confirme a criação da vaquinha na carteira...')
     const tx = await factory.createCrowdfunding(desc, metaNum)
     setStatus('Criando clone do crowdfunding na blockchain...')
-    await tx.wait()
+    const receipt = await tx.wait()
+
+    let createdAddress = ''
+    for (const log of receipt.logs || []) {
+      try {
+        const parsed = factory.interface.parseLog(log)
+        if (parsed.name === 'CrowdfundingCreated') {
+          console.log('[Evento CrowdfundingCreated]:', parsed.args)
+          createdAddress = parsed.args.crowdfunding || ''
+          break
+        }
+      } catch {
+        // Ignora logs de outros contratos ou eventos
+      }
+    }
 
     newDescription.value = ''
     newMeta.value = ''
     showCreateForm.value = false
-    setStatus('Crowdfunding criado com sucesso!')
+    setStatus(
+      createdAddress
+        ? `Crowdfunding criado com sucesso! Contrato: ${createdAddress}`
+        : 'Crowdfunding criado com sucesso!'
+    )
 
     await refreshUserInfo()
     await loadMyCrowdfundings()
+    await subscribeMyCrowdfundingsEvents()
   } catch (err) {
     setStatus(getErrMsg(err), true)
   } finally {
@@ -133,11 +232,15 @@ async function handleCreateCrowdfunding() {
 watch(
   [account, username],
   async ([acc, name]) => {
+    cleanupListeners()
+
     if (!acc || !name || !name.trim()) {
       myCrowdfundings.value = []
       return
     }
+
     await loadMyCrowdfundings()
+    await subscribeMyCrowdfundingsEvents()
   },
   { immediate: true }
 )
@@ -145,7 +248,12 @@ watch(
 onMounted(async () => {
   if (account.value && username.value) {
     await loadMyCrowdfundings()
+    await subscribeMyCrowdfundingsEvents()
   }
+})
+
+onUnmounted(() => {
+  cleanupListeners()
 })
 </script>
 

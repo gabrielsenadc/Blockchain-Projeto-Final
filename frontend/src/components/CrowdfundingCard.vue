@@ -1,5 +1,6 @@
 <script setup>
-import { useRouter } from 'vue-router'
+import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
 
 const props = defineProps({
   campaign: {
@@ -8,47 +9,56 @@ const props = defineProps({
   },
 })
 
-const router = useRouter()
+const progressPercent = computed(() => {
+  const raised = Number(props.campaign?.totalRaised || 0)
+  const meta = Number(props.campaign?.meta || 0)
+  if (!Number.isFinite(raised) || !Number.isFinite(meta) || meta <= 0) return 0
+  return Math.min(100, Math.round((raised / meta) * 100))
+})
+
+const statusLabel = computed(() => {
+  if (props.campaign?.claimed) return 'Resgatada'
+  if (props.campaign?.active) return 'Ativa'
+  return 'Inativa'
+})
+
+const statusClass = computed(() => {
+  if (props.campaign?.claimed) return 'badge-claimed'
+  if (props.campaign?.active) return 'badge-active'
+  return 'badge-inactive'
+})
 
 function formatShortAddress(addr) {
   if (!addr || addr.length < 10) return addr || ''
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`
-}
-
-function goToDetails() {
-  router.push(`/crowdfunding/${props.campaign.address}`)
 }
 </script>
 
 <template>
   <article class="crowdfunding-card">
     <div class="card-header">
-      <span
-        class="badge"
-        :class="campaign.claimed ? 'badge-claimed' : campaign.active ? 'badge-active' : 'badge-inactive'"
-      >
-        {{ campaign.claimed ? 'Resgatada' : campaign.active ? 'Ativa' : 'Inativa' }}
-      </span>
-      <span class="address-tag" :title="campaign.address">
-        {{ formatShortAddress(campaign.address) }}
-      </span>
+      <h3 class="card-title">{{ campaign.description }}</h3>
+      <span class="badge" :class="statusClass">{{ statusLabel }}</span>
     </div>
 
-    <h3 class="description">{{ campaign.description }}</h3>
+    <p class="card-meta-line">
+      <strong>Arrecadado:</strong> {{ campaign.totalRaised }} / {{ campaign.meta }}
+      ({{ progressPercent }}%)
+    </p>
 
-    <div class="metrics">
-      <p><strong>Arrecadado:</strong> {{ campaign.totalRaised }} / {{ campaign.meta }}</p>
-      <p>
-        <strong>Criador:</strong>
-        <span :title="campaign.owner">{{ formatShortAddress(campaign.owner) }}</span>
-      </p>
+    <div class="progress-bar" aria-hidden="true">
+      <div class="progress-fill" :style="{ width: `${progressPercent}%` }" />
     </div>
+
+    <p class="card-address">
+      <strong>Contrato:</strong>
+      <code :title="campaign.address">{{ formatShortAddress(campaign.address) }}</code>
+    </p>
 
     <div class="card-footer">
-      <button type="button" class="btn-details" @click="goToDetails">
+      <RouterLink :to="`/crowdfunding/${campaign.address}`" class="btn-details">
         Ver detalhes
-      </button>
-      <slot name="actions" :campaign="campaign" />
+      </RouterLink>
     </div>
   </article>
 </template>
@@ -57,25 +67,30 @@ function goToDetails() {
 .crowdfunding-card {
   border: 1px solid #d1d5db;
   border-radius: 10px;
-  padding: 1rem;
+  padding: 1rem 1.25rem;
   background: #ffffff;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
+  display: grid;
+  gap: 0.65rem;
 }
 
 .card-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.card-title {
+  margin: 0;
+  font-size: 1.1rem;
 }
 
 .badge {
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  padding: 0.2rem 0.6rem;
+  padding: 0.25rem 0.6rem;
   border-radius: 999px;
+  white-space: nowrap;
 }
 
 .badge-active {
@@ -93,38 +108,48 @@ function goToDetails() {
   color: #3730a3;
 }
 
-.address-tag {
-  font-family: monospace;
-  font-size: 0.85rem;
+.card-meta-line {
+  margin: 0;
+  color: #1f2937;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 8px;
+  background: #e5e7eb;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: #2563eb;
+  transition: width 0.25s ease;
+}
+
+.card-address {
+  margin: 0;
+  font-size: 0.9rem;
   color: #4b5563;
-}
-
-.description {
-  margin: 0;
-  font-size: 1.05rem;
-  color: #111827;
-}
-
-.metrics {
-  font-size: 0.92rem;
-  color: #374151;
-  display: grid;
-  gap: 0.25rem;
-}
-
-.metrics p {
-  margin: 0;
 }
 
 .card-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 0.5rem;
   margin-top: 0.25rem;
 }
 
 .btn-details {
+  display: inline-block;
   padding: 0.45rem 0.85rem;
-  cursor: pointer;
+  border-radius: 6px;
+  background: #111827;
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.btn-details:hover {
+  background: #374151;
 }
 </style>

@@ -17,6 +17,9 @@ contract Factory {
 
     address public template;
 
+    event TokenImported(address indexed user, uint256 amount, uint256 newBalance);
+    event CrowdfundingCreated(address indexed crowdfunding, address indexed owner, string description, uint256 meta);
+
     constructor() {
         template = address(new Crowdfunding());
     }
@@ -35,6 +38,8 @@ contract Factory {
     function importToken(uint256 amount) external onlyRegistered {
         require(amount > 0, "Amount must be greater than zero");
         balances[msg.sender] += amount;
+
+        emit TokenImported(msg.sender, amount, balances[msg.sender]);
     }
 
     function createCrowdfunding(string memory description, uint256 meta) external onlyRegistered {
@@ -42,6 +47,8 @@ contract Factory {
         Crowdfunding(clone).initialize(msg.sender, description, meta);
 
         crowdfundingContracts.push(clone);
+
+        emit CrowdfundingCreated(clone, msg.sender, description, meta);
     }
 
     function donate(uint256 amount, address crowdfunding) external onlyRegistered {

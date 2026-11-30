@@ -15,6 +15,8 @@ export const FACTORY_ABI = [
   'function donate(uint256 amount, address crowdfunding)',
   'function refunds(address crowdfunding)',
   'function claimFunds(address crowdfunding)',
+  'event TokenImported(address indexed user, uint256 amount, uint256 newBalance)',
+  'event CrowdfundingCreated(address indexed crowdfunding, address indexed owner, string description, uint256 meta)',
 ]
 
 // Estado reativo compartilhado entre todas as páginas/rotas

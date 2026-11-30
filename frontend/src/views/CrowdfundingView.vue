@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ethers } from 'ethers'
 import { useWallet } from '../composables/useWallet'
@@ -14,6 +14,13 @@ const CROWDFUNDING_ABI = [
   'function claimed() view returns (bool)',
   'function donors(uint256) view returns (address)',
   'function donations(address) view returns (uint256)',
+  'function activate()',
+  'function deactivate()',
+  'event DonationReceived(address indexed donor, uint256 amount, uint256 newTotalRaised)',
+  'event FundsClaimed(address indexed owner, uint256 amount)',
+  'event RefundIssued(address indexed donor, uint256 amount)',
+  'event CrowdfundingActivated(address indexed owner)',
+  'event CrowdfundingDeactivated(address indexed owner)',
 ]
 
 const route = useRoute()
@@ -44,9 +51,17 @@ const showDonateForm = ref(false)
 const donateAmount = ref('')
 const txPending = ref(false)
 
+let cleanupCampaignListeners = null
+
 const isOwner = computed(() => {
   if (!account.value || !campaign.value?.owner) return false
   return account.value.toLowerCase() === campaign.value.owner.toLowerCase()
+})
+
+const ownerDisplay = computed(() => {
+  if (!campaign.value?.owner) return ''
+  const name = campaign.value.ownerUsername || 'Sem username'
+  return `${name} (${campaign.value.owner})`
 })
 
 const canDonate = computed(() => {
@@ -68,6 +83,24 @@ const canRefund = computed(() => {
       campaign.value &&
       campaign.value.active &&
       !campaign.value.claimed
+  )
+})
+
+const canActivate = computed(() => {
+  return Boolean(
+    isOwner.value &&
+      campaign.value &&
+      !campaign.value.claimed &&
+      !campaign.value.active
+  )
+})
+
+const canDeactivate = computed(() => {
+  return Boolean(
+    isOwner.value &&
+      campaign.value &&
+      !campaign.value.claimed &&
+      campaign.value.active
   )
 })
 
@@ -141,9 +174,12 @@ async function loadCampaignDetails() {
         clone.claimed(),
       ])
 
+    const ownerUsername = await factory.usernames(owner)
+
     campaign.value = {
       address: campaignAddress.value,
       owner,
+      ownerUsername,
       factoryAddress: factoryAddr,
       description,
       meta: meta.toString(),
@@ -160,9 +196,89 @@ async function loadCampaignDetails() {
   }
 }
 
+function subscribeCampaignEvents() {
+  cleanupCampaignEvents()
+
+  const provider = getProvider()
+  if (!provider || !isValidAddress.value || !account.value || !username.value) return
+
+  const clone = new ethers.Contract(campaignAddress.value, CROWDFUNDING_ABI, provider)
+
+  const onDonationReceived = async (donor, amount, newTotalRaised) => {
+    console.log('[Listener CrowdfundingView] DonationReceived:', {
+      donor,
+      amount: amount?.toString(),
+      newTotalRaised: newTotalRaised?.toString(),
+    })
+    setStatus(
+      `Nova doação recebida (${amount?.toString()})! Atualizando campanha...`
+    )
+    await Promise.all([refreshUserInfo(), loadCampaignDetails()])
+  }
+
+  const onFundsClaimed = async (ownerAddr, amount) => {
+    console.log('[Listener CrowdfundingView] FundsClaimed:', {
+      ownerAddr,
+      amount: amount?.toString(),
+    })
+    setStatus(`Fundos resgatados (${amount?.toString()})! Atualizando campanha...`)
+    await Promise.all([refreshUserInfo(), loadCampaignDetails()])
+  }
+
+  const onRefundIssued = async (donor, amount) => {
+    console.log('[Listener CrowdfundingView] RefundIssued:', {
+      donor,
+      amount: amount?.toString(),
+    })
+    setStatus(`Reembolso emitido para doador (${amount?.toString()})!`)
+    await Promise.all([refreshUserInfo(), loadCampaignDetails()])
+  }
+
+  const onCrowdfundingActivated = async (ownerAddr) => {
+    console.log('[Listener CrowdfundingView] CrowdfundingActivated:', { ownerAddr })
+    setStatus('Campanha ativada! Atualizando dados...')
+    await loadCampaignDetails()
+  }
+
+  const onCrowdfundingDeactivated = async (ownerAddr) => {
+    console.log('[Listener CrowdfundingView] CrowdfundingDeactivated:', { ownerAddr })
+    setStatus('Campanha desativada! Atualizando dados...')
+    await loadCampaignDetails()
+  }
+
+  clone.on('DonationReceived', onDonationReceived)
+  clone.on('FundsClaimed', onFundsClaimed)
+  clone.on('RefundIssued', onRefundIssued)
+  clone.on('CrowdfundingActivated', onCrowdfundingActivated)
+  clone.on('CrowdfundingDeactivated', onCrowdfundingDeactivated)
+
+  cleanupCampaignListeners = () => {
+    clone.off('DonationReceived', onDonationReceived)
+    clone.off('FundsClaimed', onFundsClaimed)
+    clone.off('RefundIssued', onRefundIssued)
+    clone.off('CrowdfundingActivated', onCrowdfundingActivated)
+    clone.off('CrowdfundingDeactivated', onCrowdfundingDeactivated)
+  }
+}
+
+function cleanupCampaignEvents() {
+  if (cleanupCampaignListeners) {
+    cleanupCampaignListeners()
+    cleanupCampaignListeners = null
+  }
+}
+
+function getCloneWithSigner() {
+  const provider = getProvider()
+  if (!provider || !isValidAddress.value) return null
+  const signer = provider.getSigner()
+  return new ethers.Contract(campaignAddress.value, CROWDFUNDING_ABI, signer)
+}
+
 async function handleDonate() {
   const factory = getFactory()
-  if (!factory || !isValidAddress.value) return
+  const provider = getProvider()
+  if (!factory || !provider || !isValidAddress.value) return
 
   const amountNum = Number(donateAmount.value)
   if (!Number.isFinite(amountNum) || amountNum <= 0 || !Number.isInteger(amountNum)) {
@@ -237,15 +353,64 @@ async function handleRefunds() {
   }
 }
 
+async function handleActivate() {
+  const cloneWithSigner = getCloneWithSigner()
+  if (!cloneWithSigner || !canActivate.value) return
+
+  txPending.value = true
+  setStatus('')
+
+  try {
+    setStatus('Confirme a ativação da campanha na carteira...')
+    const tx = await cloneWithSigner.activate()
+    setStatus('Ativando campanha na blockchain...')
+    await tx.wait()
+
+    setStatus('Campanha ativada com sucesso!')
+    await loadCampaignDetails()
+  } catch (err) {
+    setStatus(getErrMsg(err), true)
+  } finally {
+    txPending.value = false
+  }
+}
+
+async function handleDeactivate() {
+  const cloneWithSigner = getCloneWithSigner()
+  if (!cloneWithSigner || !canDeactivate.value) return
+
+  txPending.value = true
+  setStatus('')
+
+  try {
+    setStatus('Confirme a desativação da campanha na carteira...')
+    const tx = await cloneWithSigner.deactivate()
+    setStatus('Desativando campanha na blockchain...')
+    await tx.wait()
+
+    showDonateForm.value = false
+    setStatus('Campanha desativada com sucesso!')
+    await loadCampaignDetails()
+  } catch (err) {
+    setStatus(getErrMsg(err), true)
+  } finally {
+    txPending.value = false
+  }
+}
+
 watch(
   [account, username, campaignAddress],
   async ([acc, name]) => {
+    cleanupCampaignEvents()
+
     if (!acc || !name || !name.trim()) {
       campaign.value = null
       donorRows.value = []
       return
     }
+
     await loadCampaignDetails()
+    subscribeCampaignEvents()
   },
   { immediate: true }
 )
@@ -253,7 +418,12 @@ watch(
 onMounted(async () => {
   if (account.value && username.value && isValidAddress.value) {
     await loadCampaignDetails()
+    subscribeCampaignEvents()
   }
+})
+
+onUnmounted(() => {
+  cleanupCampaignEvents()
 })
 </script>
 
@@ -301,12 +471,11 @@ onMounted(async () => {
 
           <p><strong>Endereço do contrato:</strong> <code>{{ campaign.address }}</code></p>
           <p><strong>Factory:</strong> <code>{{ campaign.factoryAddress }}</code></p>
-          <p><strong>Criador (Owner):</strong> <code>{{ campaign.owner }}</code></p>
+          <p><strong>Criador (Owner):</strong> <code>{{ ownerDisplay }}</code></p>
           <p><strong>Arrecadado:</strong> {{ campaign.totalRaised }} / {{ campaign.meta }}</p>
-          <p><strong>Resgatado (claimed):</strong> {{ campaign.claimed ? 'Sim' : 'Não' }}</p>
 
           <div
-            v-if="canDonate || canClaimFunds || canRefund"
+            v-if="canDonate || canClaimFunds || canRefund || canActivate || canDeactivate"
             class="actions-bar"
           >
             <button
@@ -336,6 +505,26 @@ onMounted(async () => {
               @click="handleRefunds"
             >
               {{ txPending ? 'Processando...' : 'Refunds' }}
+            </button>
+
+            <button
+              v-if="canActivate"
+              type="button"
+              class="btn-activate"
+              :disabled="txPending"
+              @click="handleActivate"
+            >
+              {{ txPending ? 'Processando...' : 'Activate' }}
+            </button>
+
+            <button
+              v-if="canDeactivate"
+              type="button"
+              class="btn-deactivate"
+              :disabled="txPending"
+              @click="handleDeactivate"
+            >
+              {{ txPending ? 'Processando...' : 'Deactivate' }}
             </button>
           </div>
 
@@ -475,6 +664,20 @@ onMounted(async () => {
 
 .btn-refund {
   background: #dc2626;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+}
+
+.btn-activate {
+  background: #2563eb;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+}
+
+.btn-deactivate {
+  background: #4b5563;
   color: #ffffff;
   border: none;
   border-radius: 6px;
