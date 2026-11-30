@@ -126,4 +126,8 @@ contract Crowdfunding is Initializable {
         emit CrowdfundingActivated(owner);
     }
 
+    function getDonorsCount() external view returns (uint256) {
+        return donors.length;
+    }
+
 }
