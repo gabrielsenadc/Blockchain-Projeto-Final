@@ -239,30 +239,10 @@ async function handleImportToken() {
     setStatus('Confirme a importação de saldo na carteira...')
     const tx = await factory.importToken(amountNum)
     setStatus('Atualizando saldo na blockchain...')
-    const receipt = await tx.wait()
-
-    let importedDetails = ''
-    for (const log of receipt.logs || []) {
-      try {
-        const parsed = factory.interface.parseLog(log)
-        if (parsed.name === 'TokenImported') {
-          console.log('[Evento TokenImported]:', parsed.args)
-          const amountArg = parsed.args.amount?.toString()
-          const newBalanceArg = parsed.args.newBalance?.toString()
-          if (amountArg || newBalanceArg) {
-            importedDetails = ` (importado: ${amountArg || amountNum}${
-              newBalanceArg ? `, novo saldo: ${newBalanceArg}` : ''
-            })`
-          }
-          break
-        }
-      } catch {
-        // Ignora logs de outros contratos ou eventos
-      }
-    }
+    await tx.wait()
 
     importAmount.value = ''
-    setStatus(`Saldo importado com sucesso!${importedDetails}`)
+    setStatus('Saldo importado com sucesso!')
     await refreshUserInfo()
   } catch (err) {
     setStatus(getErrMsg(err), true)
@@ -301,45 +281,64 @@ onUnmounted(() => {
 
 <template>
   <main class="home-view">
-    <template v-if="!account">
-      <button type="button" :disabled="loading" @click="connectWallet">
+    <div v-if="!account" class="hero-card">
+      <h1 class="hero-title">Crowdfunding DApp</h1>
+      <p class="hero-subtitle">
+        Conecte sua carteira para explorar vaquinhas ativas, doar e acompanhar campanhas em tempo real.
+      </p>
+      <button type="button" class="btn-primary" :disabled="loading" @click="connectWallet">
         {{ loading ? 'Conectando...' : 'Conectar Carteira' }}
       </button>
-    </template>
+    </div>
 
     <template v-else>
-      <p><strong>Carteira:</strong> {{ account }}</p>
+      <div class="account-strip">
+        <span class="account-chip">
+          <strong>Carteira:</strong> <code>{{ account }}</code>
+        </span>
+      </div>
 
-      <p v-if="loading && !username">Verificando cadastro...</p>
+      <div v-if="loading && !username" class="panel-card">
+        <p class="muted-text">Verificando cadastro...</p>
+      </div>
 
-      <form v-else-if="!username" @submit.prevent="handleRegister">
-        <label for="username-input">Nome de usuário</label>
-        <input
-          id="username-input"
-          v-model="usernameInput"
-          type="text"
-          placeholder="Digite seu nome de usuário"
-          :disabled="registering || loading"
-        />
-        <button type="submit" :disabled="registering || loading">
-          {{ registering ? 'Registrando...' : 'Registrar' }}
-        </button>
+      <form v-else-if="!username" class="panel-card register-form" @submit.prevent="handleRegister">
+        <h2 class="section-title">Complete seu cadastro</h2>
+        <p class="muted-text">Escolha um nome de usuário para começar a usar a plataforma.</p>
+
+        <label for="username-input" class="field-label">Nome de usuário</label>
+        <div class="input-row">
+          <input
+            id="username-input"
+            v-model="usernameInput"
+            type="text"
+            placeholder="Digite seu nome de usuário"
+            :disabled="registering || loading"
+          />
+          <button type="submit" class="btn-primary" :disabled="registering || loading">
+            {{ registering ? 'Registrando...' : 'Registrar' }}
+          </button>
+        </div>
       </form>
 
       <section v-else>
-        <div class="header-row">
-          <div>
-            <p class="user-line"><strong>Usuário:</strong> {{ username }}</p>
-            <p class="user-line"><strong>Saldo disponível:</strong> {{ balance }}</p>
+        <div class="header-card">
+          <div class="user-summary">
+            <span class="summary-item"><strong>Usuário:</strong> {{ username }}</span>
+            <span class="divider">•</span>
+            <span class="summary-item"><strong>Saldo disponível:</strong> {{ balance }}</span>
           </div>
-          <button type="button" class="btn-link" @click="goToMyCrowdfundings">
-            Meus Crowdfundings
+
+          <button type="button" class="btn-secondary" @click="goToMyCrowdfundings">
+            Meus Crowdfundings →
           </button>
         </div>
 
-        <form class="import-form" @submit.prevent="handleImportToken">
-          <label for="import-token-input">Importar saldo (importToken)</label>
-          <div class="import-row">
+        <form class="panel-card import-form" @submit.prevent="handleImportToken">
+          <label for="import-token-input" class="field-label">
+            Importar saldo (<code>importToken</code>)
+          </label>
+          <div class="input-row">
             <input
               id="import-token-input"
               v-model="importAmount"
@@ -349,16 +348,24 @@ onUnmounted(() => {
               placeholder="Quantidade (ex.: 100)"
               :disabled="importingToken"
             />
-            <button type="submit" :disabled="importingToken">
+            <button type="submit" class="btn-primary" :disabled="importingToken">
               {{ importingToken ? 'Importando...' : 'Importar Saldo' }}
             </button>
           </div>
         </form>
 
-        <h2>Crowdfundings ativos</h2>
+        <div class="section-header">
+          <h2 class="section-title">Crowdfundings ativos</h2>
+          <span v-if="!loadingList" class="count-pill">{{ crowdfundings.length }}</span>
+        </div>
 
-        <p v-if="loadingList">Carregando vaquinhas ativas...</p>
-        <p v-else-if="crowdfundings.length === 0">Nenhum crowdfunding ativo no momento.</p>
+        <div v-if="loadingList" class="panel-card">
+          <p class="muted-text">Carregando vaquinhas ativas...</p>
+        </div>
+
+        <div v-else-if="crowdfundings.length === 0" class="panel-card">
+          <p class="muted-text">Nenhum crowdfunding ativo no momento.</p>
+        </div>
 
         <div v-else class="campaign-grid">
           <CrowdfundingCard
@@ -370,7 +377,7 @@ onUnmounted(() => {
       </section>
     </template>
 
-    <p v-if="statusMsg" :class="isError ? 'msg-err' : 'msg-ok'">
+    <p v-if="statusMsg" :class="['status-banner', isError ? 'msg-err' : 'msg-ok']">
       {{ statusMsg }}
     </p>
   </main>
@@ -378,52 +385,146 @@ onUnmounted(() => {
 
 <style scoped>
 .home-view {
-  max-width: 780px;
+  max-width: 840px;
   margin: 2rem auto;
-  padding: 0 1rem;
-  font-family: sans-serif;
+  padding: 0 1.25rem 3rem;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: #0f172a;
 }
 
-.header-row {
+.hero-card,
+.panel-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 1.5rem;
+  background: #ffffff;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+}
+
+.hero-card {
+  text-align: center;
+  padding: 2.5rem 1.75rem;
+}
+
+.hero-title {
+  margin: 0 0 0.6rem;
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.hero-subtitle {
+  margin: 0 auto 1.5rem;
+  max-width: 480px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.account-strip {
+  margin-bottom: 1rem;
+}
+
+.account-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  padding: 0.4rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  color: #334155;
+  overflow-wrap: anywhere;
+}
+
+.header-card {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
   flex-wrap: wrap;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 1.15rem 1.35rem;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+  margin-bottom: 1.25rem;
 }
 
-.user-line {
-  margin: 0.2rem 0;
-}
-
-.btn-link {
-  padding: 0.5rem 0.9rem;
-  cursor: pointer;
-}
-
-.import-form {
-  margin: 1rem 0 1.5rem;
-  padding: 0.9rem 1rem;
-  border: 1px solid #d1d5db;
-  border-radius: 8px;
-  background: #f9fafb;
-  display: grid;
-  gap: 0.5rem;
-}
-
-.import-row {
+.user-summary {
   display: flex;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  font-size: 0.95rem;
+  color: #1e293b;
 }
 
-.import-row input {
+.divider {
+  color: #94a3b8;
+}
+
+.import-form,
+.register-form {
+  margin-bottom: 1.75rem;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.field-label {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.input-row {
+  display: flex;
+  gap: 0.65rem;
+}
+
+.input-row input {
   flex: 1;
-  padding: 0.5rem;
+  padding: 0.58rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 0.95rem;
+  color: #0f172a;
 }
 
-.import-row button {
-  padding: 0.5rem 0.9rem;
-  cursor: pointer;
+.input-row input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.count-pill {
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+}
+
+.muted-text {
+  margin: 0;
+  color: #475569;
 }
 
 .campaign-grid {
@@ -431,11 +532,77 @@ onUnmounted(() => {
   gap: 1rem;
 }
 
+button {
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  padding: 0.58rem 1.05rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.18s ease, opacity 0.18s ease, transform 0.12s ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.btn-secondary {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: #2563eb;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.84em;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  padding: 0.12rem 0.4rem;
+  border-radius: 6px;
+  color: #1e293b;
+}
+
+.status-banner {
+  margin-top: 1.25rem;
+  padding: 0.8rem 1rem;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
 .msg-err {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
   color: #b91c1c;
 }
 
 .msg-ok {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
   color: #15803d;
+}
+
+@media (max-width: 600px) {
+  .input-row {
+    flex-direction: column;
+  }
 }
 </style>

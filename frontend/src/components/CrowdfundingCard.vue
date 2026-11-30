@@ -41,23 +41,22 @@ function formatShortAddress(addr) {
       <span class="badge" :class="statusClass">{{ statusLabel }}</span>
     </div>
 
-    <p class="card-meta-line">
-      <strong>Arrecadado:</strong> {{ campaign.totalRaised }} / {{ campaign.meta }}
-      ({{ progressPercent }}%)
-    </p>
-
-    <div class="progress-bar" aria-hidden="true">
-      <div class="progress-fill" :style="{ width: `${progressPercent}%` }" />
+    <div class="progress-block">
+      <div class="progress-info">
+        <span><strong>Arrecadado:</strong> {{ campaign.totalRaised }} / {{ campaign.meta }}</span>
+        <span class="progress-pct">{{ progressPercent }}%</span>
+      </div>
+      <div class="progress-bar" aria-hidden="true">
+        <div class="progress-fill" :style="{ width: `${progressPercent}%` }" />
+      </div>
     </div>
 
-    <p class="card-address">
-      <strong>Contrato:</strong>
-      <code :title="campaign.address">{{ formatShortAddress(campaign.address) }}</code>
-    </p>
-
     <div class="card-footer">
+      <span class="card-address" :title="campaign.address">
+        Contrato: <code>{{ formatShortAddress(campaign.address) }}</code>
+      </span>
       <RouterLink :to="`/crowdfunding/${campaign.address}`" class="btn-details">
-        Ver detalhes
+        Ver detalhes →
       </RouterLink>
     </div>
   </article>
@@ -65,42 +64,54 @@ function formatShortAddress(addr) {
 
 <style scoped>
 .crowdfunding-card {
-  border: 1px solid #d1d5db;
-  border-radius: 10px;
-  padding: 1rem 1.25rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 1.25rem 1.35rem;
   background: #ffffff;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
   display: grid;
-  gap: 0.65rem;
+  gap: 0.95rem;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.crowdfunding-card:hover {
+  transform: translateY(-2px);
+  border-color: #cbd5e1;
+  box-shadow: 0 10px 22px rgba(15, 23, 42, 0.07);
 }
 
 .card-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 0.75rem;
+  gap: 0.85rem;
 }
 
 .card-title {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.35;
 }
 
 .badge {
   font-size: 0.75rem;
-  font-weight: 600;
-  padding: 0.25rem 0.6rem;
+  font-weight: 700;
+  padding: 0.3rem 0.7rem;
   border-radius: 999px;
   white-space: nowrap;
+  letter-spacing: 0.01em;
 }
 
 .badge-active {
   background: #dcfce7;
-  color: #166534;
+  color: #15803d;
 }
 
 .badge-inactive {
   background: #fee2e2;
-  color: #991b1b;
+  color: #b91c1c;
 }
 
 .badge-claimed {
@@ -108,48 +119,76 @@ function formatShortAddress(addr) {
   color: #3730a3;
 }
 
-.card-meta-line {
-  margin: 0;
-  color: #1f2937;
+.progress-block {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.progress-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.92rem;
+  color: #334155;
+}
+
+.progress-pct {
+  font-weight: 700;
+  color: #2563eb;
 }
 
 .progress-bar {
   width: 100%;
-  height: 8px;
-  background: #e5e7eb;
+  height: 9px;
+  background: #eef2f6;
   border-radius: 999px;
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
-  background: #2563eb;
-  transition: width 0.25s ease;
-}
-
-.card-address {
-  margin: 0;
-  font-size: 0.9rem;
-  color: #4b5563;
+  background: linear-gradient(90deg, #2563eb, #3b82f6);
+  border-radius: 999px;
+  transition: width 0.3s ease;
 }
 
 .card-footer {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 0.25rem;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid #f1f5f9;
+  flex-wrap: wrap;
+}
+
+.card-address {
+  font-size: 0.85rem;
+  color: #64748b;
+}
+
+.card-address code {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  padding: 0.15rem 0.4rem;
+  border-radius: 6px;
+  color: #334155;
 }
 
 .btn-details {
-  display: inline-block;
-  padding: 0.45rem 0.85rem;
-  border-radius: 6px;
-  background: #111827;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.48rem 0.9rem;
+  border-radius: 8px;
+  background: #0f172a;
   color: #ffffff;
   text-decoration: none;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  transition: background 0.18s ease;
 }
 
 .btn-details:hover {
-  background: #374151;
+  background: #2563eb;
 }
 </style>

@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import { ethers } from 'ethers'
 import { useWallet } from '../composables/useWallet'
 import CrowdfundingCard from '../components/CrowdfundingCard.vue'
@@ -194,30 +195,12 @@ async function handleCreateCrowdfunding() {
     setStatus('Confirme a criação da vaquinha na carteira...')
     const tx = await factory.createCrowdfunding(desc, metaNum)
     setStatus('Criando clone do crowdfunding na blockchain...')
-    const receipt = await tx.wait()
-
-    let createdAddress = ''
-    for (const log of receipt.logs || []) {
-      try {
-        const parsed = factory.interface.parseLog(log)
-        if (parsed.name === 'CrowdfundingCreated') {
-          console.log('[Evento CrowdfundingCreated]:', parsed.args)
-          createdAddress = parsed.args.crowdfunding || ''
-          break
-        }
-      } catch {
-        // Ignora logs de outros contratos ou eventos
-      }
-    }
+    await tx.wait()
 
     newDescription.value = ''
     newMeta.value = ''
     showCreateForm.value = false
-    setStatus(
-      createdAddress
-        ? `Crowdfunding criado com sucesso! Contrato: ${createdAddress}`
-        : 'Crowdfunding criado com sucesso!'
-    )
+    setStatus('Crowdfunding criado com sucesso!')
 
     await refreshUserInfo()
     await loadMyCrowdfundings()
@@ -246,6 +229,8 @@ watch(
 )
 
 onMounted(async () => {
+  document.title = 'Crowdfunding DApp'
+  
   if (account.value && username.value) {
     await loadMyCrowdfundings()
     await subscribeMyCrowdfundingsEvents()
@@ -259,25 +244,34 @@ onUnmounted(() => {
 
 <template>
   <main class="my-crowdfundings-view">
-    <template v-if="!account">
-      <button type="button" :disabled="loading" @click="connectWallet">
+    <nav class="nav-row">
+      <RouterLink to="/" class="nav-link">← Voltar para Home</RouterLink>
+    </nav>
+
+    <div v-if="!account" class="panel-card">
+      <p class="muted-text">Conecte sua carteira para gerenciar seus crowdfundings.</p>
+      <button type="button" class="btn-primary" :disabled="loading" @click="connectWallet">
         {{ loading ? 'Conectando...' : 'Conectar Carteira' }}
       </button>
-    </template>
+    </div>
 
-    <template v-else-if="!username">
-      <p><strong>Carteira:</strong> {{ account }}</p>
-      <p>Você precisa registrar um nome de usuário na Home antes de criar ou gerenciar vaquinhas.</p>
-      <RouterLink to="/">Ir para a Home</RouterLink>
-    </template>
+    <div v-else-if="!username" class="panel-card">
+      <p class="meta-line"><strong>Carteira:</strong> <code>{{ account }}</code></p>
+      <p class="muted-text">
+        Você precisa registrar um nome de usuário na Home antes de criar ou gerenciar vaquinhas.
+      </p>
+      <RouterLink to="/" class="btn-primary btn-link-inline">Ir para a Home</RouterLink>
+    </div>
 
     <section v-else>
       <div class="top-bar">
         <div>
-          <h2>Meus Crowdfundings</h2>
-          <p class="subtitle">
-            <strong>Usuário:</strong> {{ username }} | <strong>Saldo:</strong> {{ balance }}
-          </p>
+          <h2 class="page-title">Meus Crowdfundings</h2>
+          <div class="user-summary">
+            <span><strong>Usuário:</strong> {{ username }}</span>
+            <span class="divider">•</span>
+            <span><strong>Saldo:</strong> {{ balance }}</span>
+          </div>
         </div>
 
         <button
@@ -290,10 +284,10 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <form v-if="showCreateForm" class="create-form" @submit.prevent="handleCreateCrowdfunding">
-        <h3>Criar novo crowdfunding</h3>
+      <form v-if="showCreateForm" class="panel-card create-form" @submit.prevent="handleCreateCrowdfunding">
+        <h3 class="form-title">Criar novo crowdfunding</h3>
 
-        <label for="desc-input">Descrição</label>
+        <label for="desc-input" class="field-label">Descrição</label>
         <input
           id="desc-input"
           v-model="newDescription"
@@ -302,7 +296,7 @@ onUnmounted(() => {
           :disabled="creating"
         />
 
-        <label for="meta-input">Meta</label>
+        <label for="meta-input" class="field-label">Meta</label>
         <input
           id="meta-input"
           v-model="newMeta"
@@ -314,19 +308,29 @@ onUnmounted(() => {
         />
 
         <div class="form-actions">
-          <button type="submit" :disabled="creating">
+          <button type="submit" class="btn-primary" :disabled="creating">
             {{ creating ? 'Criando...' : 'Confirmar Criação' }}
           </button>
-          <button type="button" :disabled="creating" @click="showCreateForm = false">
+          <button
+            type="button"
+            class="btn-ghost"
+            :disabled="creating"
+            @click="showCreateForm = false"
+          >
             Cancelar
           </button>
         </div>
       </form>
 
-      <p v-if="loadingList">Carregando seus crowdfundings...</p>
-      <p v-else-if="myCrowdfundings.length === 0">
-        Você ainda não criou nenhum crowdfunding. Clique em <strong>+ Novo Crowdfunding</strong> para começar.
-      </p>
+      <div v-if="loadingList" class="panel-card">
+        <p class="muted-text">Carregando seus crowdfundings...</p>
+      </div>
+
+      <div v-else-if="myCrowdfundings.length === 0" class="panel-card">
+        <p class="muted-text">
+          Você ainda não criou nenhum crowdfunding. Clique em <strong>+ Novo Crowdfunding</strong> para começar.
+        </p>
+      </div>
 
       <div v-else class="campaign-grid">
         <CrowdfundingCard
@@ -337,7 +341,7 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <p v-if="statusMsg" :class="isError ? 'msg-err' : 'msg-ok'">
+    <p v-if="statusMsg" :class="['status-banner', isError ? 'msg-err' : 'msg-ok']">
       {{ statusMsg }}
     </p>
   </main>
@@ -345,10 +349,26 @@ onUnmounted(() => {
 
 <style scoped>
 .my-crowdfundings-view {
-  max-width: 780px;
+  max-width: 840px;
   margin: 2rem auto;
-  padding: 0 1rem;
-  font-family: sans-serif;
+  padding: 0 1.25rem 3rem;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: #0f172a;
+}
+
+.nav-row {
+  margin-bottom: 1.25rem;
+}
+
+.nav-link {
+  color: #2563eb;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.nav-link:hover {
+  text-decoration: underline;
 }
 
 .top-bar {
@@ -356,40 +376,92 @@ onUnmounted(() => {
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
+  flex-wrap: wrap;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 1.25rem 1.35rem;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
   margin-bottom: 1.5rem;
 }
 
-.subtitle {
-  margin: 0.25rem 0 0;
-  color: #4b5563;
+.page-title {
+  margin: 0 0 0.35rem;
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #0f172a;
 }
 
-.btn-primary {
-  padding: 0.6rem 1rem;
-  cursor: pointer;
+.user-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  font-size: 0.92rem;
+  color: #475569;
+}
+
+.divider {
+  color: #94a3b8;
+}
+
+.panel-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 1.5rem;
+  background: #ffffff;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
 }
 
 .create-form {
-  border: 1px solid #d1d5db;
-  border-radius: 10px;
-  padding: 1rem;
   margin-bottom: 1.5rem;
   display: grid;
-  gap: 0.6rem;
+  gap: 0.65rem;
 }
 
-.create-form h3 {
-  margin: 0;
+.form-title {
+  margin: 0 0 0.25rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.field-label {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #334155;
 }
 
 .create-form input {
-  padding: 0.5rem;
+  padding: 0.58rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 0.95rem;
+  color: #0f172a;
+}
+
+.create-form input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
 }
 
 .form-actions {
   display: flex;
   gap: 0.75rem;
   margin-top: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.meta-line {
+  margin: 0 0 0.5rem;
+}
+
+.muted-text {
+  margin: 0 0 1rem;
+  color: #475569;
+  line-height: 1.5;
 }
 
 .campaign-grid {
@@ -397,11 +469,77 @@ onUnmounted(() => {
   gap: 1rem;
 }
 
+button {
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  padding: 0.58rem 1.05rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.18s ease, opacity 0.18s ease, transform 0.12s ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.btn-ghost {
+  background: #f1f5f9;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: #e2e8f0;
+}
+
+.btn-link-inline {
+  display: inline-block;
+  text-decoration: none;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.84em;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  padding: 0.12rem 0.4rem;
+  border-radius: 6px;
+  color: #1e293b;
+}
+
+.status-banner {
+  margin-top: 1.25rem;
+  padding: 0.8rem 1rem;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
 .msg-err {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
   color: #b91c1c;
 }
 
 .msg-ok {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
   color: #15803d;
 }
 </style>
