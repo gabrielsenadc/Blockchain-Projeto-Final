@@ -1,56 +1,53 @@
-// This is a script for deploying your contracts. You can adapt it to deploy
-// yours, or create new ones.
-
+const fs = require("fs");
 const path = require("path");
 
 async function main() {
-  // This is just a convenience check
   if (network.name === "hardhat") {
     console.warn(
-      "You are trying to deploy a contract to the Hardhat Network, which" +
-        "gets automatically created and destroyed every time. Use the Hardhat" +
-        " option '--network localhost'"
+      "You are trying to deploy a contract to the Hardhat Network, which " +
+        "gets automatically created and destroyed every time. Use the Hardhat " +
+        "option '--network localhost'"
     );
   }
 
-  // ethers is available in the global scope
   const [deployer] = await ethers.getSigners();
-  console.log(
-    "Deploying the contracts with the account:",
-    await deployer.getAddress()
-  );
-
+  console.log("Network:", network.name);
+  console.log("Deploying contracts with account:", await deployer.getAddress());
   console.log("Account balance:", (await deployer.getBalance()).toString());
 
   const Factory = await ethers.getContractFactory("Factory");
-  const token = await Factory.deploy();
-  await token.deployed();
+  const factory = await Factory.deploy();
+  await factory.deployed();
 
-  console.log("Factory address:", token.address);
+  console.log("Factory address:", factory.address);
 
-  // We also save the contract's artifacts and address in the frontend directory
-  saveFrontendFiles(token);
+  saveFrontendFiles(factory);
 }
 
-function saveFrontendFiles(token) {
-  const fs = require("fs");
+function saveFrontendFiles(factory) {
   const contractsDir = path.join(__dirname, "..", "frontend", "src", "contracts");
 
-  if (!fs.existsSync(contractsDir)) {
-    fs.mkdirSync(contractsDir);
-  }
+  fs.mkdirSync(contractsDir, { recursive: true });
 
   fs.writeFileSync(
     path.join(contractsDir, "contract-address.json"),
-    JSON.stringify({ Factory: token.address }, undefined, 2)
+    JSON.stringify({ Factory: factory.address }, null, 2)
   );
 
-  const FactoryArtifact = artifacts.readArtifactSync("Factory");
-
+  const factoryArtifact = artifacts.readArtifactSync("Factory");
   fs.writeFileSync(
     path.join(contractsDir, "Factory.json"),
-    JSON.stringify(FactoryArtifact, null, 2)
+    JSON.stringify(factoryArtifact, null, 2)
   );
+
+  // Opcional: salva também o artifact do Crowdfunding caso queira usar no frontend
+  if (artifacts.artifactExists("Crowdfunding")) {
+    const crowdfundingArtifact = artifacts.readArtifactSync("Crowdfunding");
+    fs.writeFileSync(
+      path.join(contractsDir, "Crowdfunding.json"),
+      JSON.stringify(crowdfundingArtifact, null, 2)
+    );
+  }
 }
 
 main()
