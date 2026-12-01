@@ -42,10 +42,9 @@ const isOwner = computed(() => {
   return account.value.toLowerCase() === campaign.value.owner.toLowerCase()
 })
 
-const ownerDisplay = computed(() => {
+const creatorDisplay = computed(() => {
   if (!campaign.value?.owner) return ''
-  const name = campaign.value.ownerUsername || 'Sem username'
-  return `${name} (${campaign.value.owner})`
+  return campaign.value.ownerUsername?.trim() || 'Sem username'
 })
 
 const progressPercent = computed(() => {
@@ -481,8 +480,12 @@ onUnmounted(() => {
 
           <dl class="meta-list">
             <div class="meta-row">
-              <dt>Criador (Owner)</dt>
-              <dd><code>{{ ownerDisplay }}</code></dd>
+              <dt>Criador</dt>
+              <dd><strong>{{ creatorDisplay }}</strong></dd>
+            </div>
+            <div class="meta-row">
+              <dt>Owner Address</dt>
+              <dd><code>{{ campaign.owner }}</code></dd>
             </div>
             <div class="meta-row">
               <dt>Contrato da Vaquinha</dt>

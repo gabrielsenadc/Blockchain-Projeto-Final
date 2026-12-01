@@ -39,7 +39,25 @@ function goToMyCrowdfundings() {
   router.push('/my-crowdfundings')
 }
 
-async function fetchSingleCampaign(provider, cloneAddress) {
+async function resolveCreatorUsername(factory, ownerAddress, usernameCache) {
+  if (!ownerAddress || !factory) return ''
+  const key = ownerAddress.toLowerCase()
+  if (usernameCache.has(key)) {
+    return usernameCache.get(key)
+  }
+
+  try {
+    const name = await factory.usernames(ownerAddress)
+    const clean = typeof name === 'string' ? name.trim() : ''
+    usernameCache.set(key, clean)
+    return clean
+  } catch {
+    usernameCache.set(key, '')
+    return ''
+  }
+}
+
+async function fetchSingleCampaign(provider, factory, cloneAddress, usernameCache) {
   const clone = new ethers.Contract(cloneAddress, CROWDFUNDING_ABI, provider)
   const [owner, description, meta, totalRaised, active, claimed] = await Promise.all([
     clone.owner(),
@@ -50,9 +68,12 @@ async function fetchSingleCampaign(provider, cloneAddress) {
     clone.claimed(),
   ])
 
+  const creatorUsername = await resolveCreatorUsername(factory, owner, usernameCache)
+
   return {
     address: cloneAddress,
     owner,
+    creatorUsername,
     description,
     meta: meta.toString(),
     totalRaised: totalRaised.toString(),
@@ -81,8 +102,11 @@ async function loadCrowdfundings() {
       Array.from({ length: count }, (_, index) => factory.crowdfundingContracts(index))
     )
 
+    const usernameCache = new Map()
     const items = await Promise.all(
-      addresses.map((cloneAddress) => fetchSingleCampaign(provider, cloneAddress))
+      addresses.map((cloneAddress) =>
+        fetchSingleCampaign(provider, factory, cloneAddress, usernameCache)
+      )
     )
 
     crowdfundings.value = items.filter((item) => Boolean(item.active))

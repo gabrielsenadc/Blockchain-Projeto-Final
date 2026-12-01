@@ -33,6 +33,19 @@ const creating = ref(false)
 
 let cleanupAllListeners = null
 
+async function resolveCreatorUsername(factory, ownerAddress) {
+  const activeName = typeof username.value === 'string' ? username.value.trim() : ''
+  if (activeName) return activeName
+  if (!ownerAddress || !factory) return ''
+
+  try {
+    const registeredName = await factory.usernames(ownerAddress)
+    return typeof registeredName === 'string' ? registeredName.trim() : ''
+  } catch {
+    return ''
+  }
+}
+
 async function loadMyCrowdfundings() {
   const provider = getProvider()
   const factory = getFactory()
@@ -65,9 +78,12 @@ async function loadMyCrowdfundings() {
           clone.claimed(),
         ])
 
+        const creatorUsername = await resolveCreatorUsername(factory, owner)
+
         return {
           address: cloneAddress,
           owner,
+          creatorUsername,
           description,
           meta: meta.toString(),
           totalRaised: totalRaised.toString(),

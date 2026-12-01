@@ -61,7 +61,7 @@ const ownerAddress = computed(() => props.campaign?.owner || '')
       </div>
       <div v-if="ownerAddress" class="meta-item">
         <span class="meta-label">Owner Address</span>
-        <code class="meta-code" :title="ownerAddress">{{ ownerAddress }}</code>
+        <code class="meta-code" :title="ownerAddress">{{ formatShortAddress(ownerAddress) }}</code>
       </div>
     </div>
 
