@@ -3,26 +3,9 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ethers } from 'ethers'
 import { useWallet } from '../composables/useWallet'
+import CrowdfundingArtifact from '../contracts/Crowdfunding.json'
 
-const CROWDFUNDING_ABI = [
-  'function owner() view returns (address)',
-  'function factoryAddress() view returns (address)',
-  'function description() view returns (string)',
-  'function meta() view returns (uint256)',
-  'function totalRaised() view returns (uint256)',
-  'function active() view returns (bool)',
-  'function claimed() view returns (bool)',
-  'function donors(uint256) view returns (address)',
-  'function donations(address) view returns (uint256)',
-  'function getDonorsCount() view returns (uint256)',
-  'function activate()',
-  'function deactivate()',
-  'event DonationReceived(address indexed donor, uint256 amount, uint256 newTotalRaised)',
-  'event FundsClaimed(address indexed owner, uint256 amount)',
-  'event RefundIssued(address indexed donor, uint256 amount)',
-  'event CrowdfundingActivated(address indexed owner)',
-  'event CrowdfundingDeactivated(address indexed owner)',
-]
+const CROWDFUNDING_ABI = CrowdfundingArtifact.abi
 
 const route = useRoute()
 

@@ -32,6 +32,19 @@ function formatShortAddress(addr) {
   if (!addr || addr.length < 10) return addr || ''
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`
 }
+
+const creatorName = computed(() => {
+  const rawName =
+    props.campaign?.creatorUsername ||
+    props.campaign?.username ||
+    props.campaign?.creatorName ||
+    ''
+  const trimmed = String(rawName).trim()
+  if (trimmed) return trimmed
+  return props.campaign?.owner ? formatShortAddress(props.campaign.owner) : 'Anônimo'
+})
+
+const ownerAddress = computed(() => props.campaign?.owner || '')
 </script>
 
 <template>
@@ -39,6 +52,17 @@ function formatShortAddress(addr) {
     <div class="card-header">
       <h3 class="card-title">{{ campaign.description }}</h3>
       <span class="badge" :class="statusClass">{{ statusLabel }}</span>
+    </div>
+
+    <div class="meta-grid">
+      <div class="meta-item">
+        <span class="meta-label">Criador</span>
+        <strong class="meta-value">{{ creatorName }}</strong>
+      </div>
+      <div v-if="ownerAddress" class="meta-item">
+        <span class="meta-label">Owner Address</span>
+        <code class="meta-code" :title="ownerAddress">{{ ownerAddress }}</code>
+      </div>
     </div>
 
     <div class="progress-block">
@@ -117,6 +141,49 @@ function formatShortAddress(addr) {
 .badge-claimed {
   background: #e0e7ff;
   color: #3730a3;
+}
+
+.meta-grid {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #f1f5f9;
+}
+
+.meta-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.meta-label {
+  font-size: 0.8rem;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.meta-value {
+  font-size: 0.88rem;
+  color: #0f172a;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta-code {
+  font-size: 0.82rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  padding: 0.14rem 0.42rem;
+  border-radius: 6px;
+  color: #334155;
 }
 
 .progress-block {

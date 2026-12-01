@@ -1,23 +1,15 @@
 import { ref } from 'vue'
 import { ethers } from 'ethers'
+import deployedAddress from '../contracts/contract-address.json'
+import FactoryArtifact from '../contracts/Factory.json'
 
-// Substitua pelo endereço do Factory implantado na sua rede/testnet
-export const FACTORY_ADDRESS = '0x5FbDB2315678afecb367f032d93F642f64180aa3'
+export const FACTORY_ADDRESS = deployedAddress?.Factory || '0x1AfAE93b78CB910Be5a04caD9bc54359E42161cf'
 
-export const FACTORY_ABI = [
-  'function usernames(address) view returns (string)',
-  'function balances(address) view returns (uint256)',
-  'function getCrowdfundingCount() view returns (uint256)',
-  'function crowdfundingContracts(uint256) view returns (address)',
-  'function register(string memory username)',
-  'function importToken(uint256 amount)',
-  'function createCrowdfunding(string memory description, uint256 meta)',
-  'function donate(uint256 amount, address crowdfunding)',
-  'function refunds(address crowdfunding)',
-  'function claimFunds(address crowdfunding)',
-  'event TokenImported(address indexed user, uint256 amount, uint256 newBalance)',
-  'event CrowdfundingCreated(address indexed crowdfunding, address indexed owner, string description, uint256 meta)',
-]
+export const FACTORY_ABI = FactoryArtifact.abi
+
+export const SEPOLIA_CHAIN_ID = 11155111
+export const SEPOLIA_CHAIN_ID_HEX = '0xaa36a7'
+export const SEPOLIA_RPC_URL = 'https://ethereum-sepolia-rpc.publicnode.com'
 
 // Estado reativo compartilhado entre todas as páginas/rotas
 const account = ref('')
@@ -103,6 +95,50 @@ function bindEvents() {
   })
 }
 
+async function ensureSepoliaNetwork(targetProvider) {
+  const ethereum = window.ethereum
+  if (!ethereum) {
+    throw new Error('Carteira (como MetaMask) não encontrada no navegador.')
+  }
+
+  const activeProvider = targetProvider || new ethers.providers.Web3Provider(ethereum)
+  const network = await activeProvider.getNetwork()
+  if (network.chainId === SEPOLIA_CHAIN_ID) {
+    return true
+  }
+
+  try {
+    await ethereum.request({
+      method: 'wallet_switchEthereumChain',
+      params: [{ chainId: SEPOLIA_CHAIN_ID_HEX }],
+    })
+    return true
+  } catch (switchError) {
+    // Código 4902: a rede Sepolia ainda não está adicionada na carteira
+    if (switchError?.code === 4902) {
+      await ethereum.request({
+        method: 'wallet_addEthereumChain',
+        params: [
+          {
+            chainId: SEPOLIA_CHAIN_ID_HEX,
+            chainName: 'Sepolia',
+            nativeCurrency: {
+              name: 'Sepolia ETH',
+              symbol: 'ETH',
+              decimals: 18,
+            },
+            rpcUrls: [SEPOLIA_RPC_URL],
+            blockExplorerUrls: ['https://sepolia.etherscan.io'],
+          },
+        ],
+      })
+      return true
+    }
+
+    throw switchError
+  }
+}
+
 async function connectWallet() {
   const ethereum = window.ethereum
   if (!ethereum) {
@@ -121,6 +157,7 @@ async function connectWallet() {
       return
     }
 
+    await ensureSepoliaNetwork(tempProvider)
     await setupWithAddress(accounts[0])
     bindEvents()
   } catch (err) {
@@ -139,6 +176,8 @@ async function trySilentReconnect() {
     const tempProvider = new ethers.providers.Web3Provider(ethereum)
     const accounts = await tempProvider.listAccounts()
     if (accounts.length > 0) {
+      const network = await tempProvider.getNetwork()
+      if (network.chainId !== SEPOLIA_CHAIN_ID) return
       await setupWithAddress(accounts[0])
       bindEvents()
     }

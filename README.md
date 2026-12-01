@@ -2,8 +2,7 @@
 
 `````
 npm install
-npx hardhat node
-npx hardhat run scripts/deploy.js --network localhost
+npx hardhat run scripts/deploy.js --network sepolia
 `````
 
 -- frontend
@@ -12,3 +11,7 @@ npx hardhat run scripts/deploy.js --network localhost
 npm install
 npm run dev
 `````
+
+-- acessar contrato no Etherscan
+
+[sepolia.etherscan.io](https://sepolia.etherscan.io/address/0x1AfAE93b78CB910Be5a04caD9bc54359E42161cf)
