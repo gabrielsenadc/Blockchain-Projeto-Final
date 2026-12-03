@@ -271,7 +271,7 @@ onUnmounted(() => {
     <section v-else>
       <div class="top-bar">
         <div>
-          <h2 class="page-title">Meus Crowdfundings</h2>
+          <h2 class="page-title">Minhas Vaquinhas</h2>
           <div class="user-summary">
             <span><strong>Usuário:</strong> {{ username }}</span>
             <span class="divider">•</span>
@@ -290,7 +290,7 @@ onUnmounted(() => {
       </div>
 
       <form v-if="showCreateForm" class="panel-card create-form" @submit.prevent="handleCreateCrowdfunding">
-        <h3 class="form-title">Criar novo crowdfunding</h3>
+        <h3 class="form-title">Criar nova vaquinha</h3>
 
         <label for="desc-input" class="field-label">Descrição</label>
         <input
@@ -328,12 +328,12 @@ onUnmounted(() => {
       </form>
 
       <div v-if="loadingList" class="panel-card">
-        <p class="muted-text">Carregando seus crowdfundings...</p>
+        <p class="muted-text">Carregando suas vaquinhas...</p>
       </div>
 
       <div v-else-if="myCrowdfundings.length === 0" class="panel-card">
         <p class="muted-text">
-          Você ainda não criou nenhum crowdfunding. Clique em <strong>+ Novo Crowdfunding</strong> para começar.
+          Você ainda não criou nenhuma vaquinha. Clique em <strong>+ Nova Vaquinha</strong> para começar.
         </p>
       </div>
 

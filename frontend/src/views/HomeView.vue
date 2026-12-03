@@ -295,7 +295,7 @@ onUnmounted(() => {
 <template>
   <main class="home-view">
     <div v-if="!account" class="hero-card">
-      <h1 class="hero-title">Crowdfunding DApp</h1>
+      <h1 class="hero-title">Vaquinha DApp</h1>
       <p class="hero-subtitle">
         Conecte sua carteira para explorar vaquinhas ativas, doar e acompanhar campanhas em tempo real.
       </p>
@@ -343,7 +343,7 @@ onUnmounted(() => {
           </div>
 
           <button type="button" class="btn-secondary" @click="goToMyCrowdfundings">
-            Meus Crowdfundings →
+            Minhas Vaquinhas →
           </button>
         </div>
 
@@ -368,7 +368,7 @@ onUnmounted(() => {
         </form>
 
         <div class="section-header">
-          <h2 class="section-title">Crowdfundings ativos</h2>
+          <h2 class="section-title">Vaquinhas ativas</h2>
           <span v-if="!loadingList" class="count-pill">{{ crowdfundings.length }}</span>
         </div>
 
@@ -377,7 +377,7 @@ onUnmounted(() => {
         </div>
 
         <div v-else-if="crowdfundings.length === 0" class="panel-card">
-          <p class="muted-text">Nenhum crowdfunding ativo no momento.</p>
+          <p class="muted-text">Nenhuma vaquinha ativa no momento.</p>
         </div>
 
         <div v-else class="campaign-grid">

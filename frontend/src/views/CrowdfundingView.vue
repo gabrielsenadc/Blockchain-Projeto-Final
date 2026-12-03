@@ -418,7 +418,7 @@ onUnmounted(() => {
     <nav class="nav-row">
       <RouterLink to="/" class="nav-link">← Voltar para Home</RouterLink>
       <RouterLink v-if="account && username" to="/my-crowdfundings" class="nav-link">
-        Meus Crowdfundings
+        Minhas Vaquinhas
       </RouterLink>
     </nav>
 
@@ -448,7 +448,7 @@ onUnmounted(() => {
         <span><strong>Saldo:</strong> {{ balance }}</span>
       </div>
 
-      <p v-if="loadingCampaign" class="empty-text">Carregando dados do crowdfunding...</p>
+      <p v-if="loadingCampaign" class="empty-text">Carregando dados da vaquinha...</p>
 
       <template v-else-if="campaign">
         <article class="details-card">
